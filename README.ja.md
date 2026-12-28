@@ -5,144 +5,124 @@
 # sprite-forge-mcp
 
 [![license: MIT](https://img.shields.io/github/license/kitepon/sprite-forge-mcp?color=blue)](LICENSE)
-[![python](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](requirements.txt)
+[![python](https://img.shields.io/badge/python-3.13%2B-3776ab?logo=python&logoColor=white)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-FastMCP-4c8dff?logo=anthropic&logoColor=white)](https://modelcontextprotocol.io)
 [![backend: ComfyUI](https://img.shields.io/badge/backend-ComfyUI-7ee08a)](https://github.com/comfyanonymous/ComfyUI)
 
 [English](README.md) · **日本語**
 
-> **発想を打つ → 透過済みのゲーム用キャラスプライトが出る。同じエンジンを、あなた(WebUI)でも、あなたのAIエージェント(MCP)でも動かせる。**
+> **参考画像からキャラクターを覚えさせ、設定画や透過スプライトを描く。あなた(WebUI)でも、あなたのAIエージェント(MCP)でも動かせる。**
 
 <p align="center">
   <img src=".github/character-bible.png" alt="sprite-forge が生成したキャラバイブル（モデルシート）— ターンアラウンド・表情・アクション・別衣装を一貫したキャラで" width="76%">
 </p>
-<p align="center"><sub><b>キャラバイブル1枚</b>＝素体1枚から、一貫したターンアラウンド＋表情＋アクション＋別衣装。そして各スプライトはクリーンな透過RGBAで出力：</sub></p>
+<p align="center"><sub>設定画の例：ターンアラウンド・表情・アクション・別衣装。スプライトは透過RGBAで出力できる：</sub></p>
 <p align="center">
   <img src=".github/example-output.png" alt="チェッカー背景の透過RGBAスプライト出力（四隅透過・クリーンmatte）" width="92%">
 </p>
 
-`sprite-forge` はローカルの [ComfyUI](https://github.com/comfyanonymous/ComfyUI) スタジオ。テキストの発想を、透過 **RGBA スプライト** → **キャラバイブル**（設定資料）→ **キャラLoRA** → **任意ポーズ** まで作る。制作で痛い目を見たルールを**品質ゲートとして焼き込んである**ので、壊れたアセットは出荷前に弾かれる。
+`sprite-forge` はローカルの [ComfyUI](https://github.com/comfyanonymous/ComfyUI) を使うキャラクタースタジオ。参考画像を集め、**キャラLoRA**（必要なら**画風LoRA**も）を学習し、プレビューで確かめ、**設定画**をパネルごとに作り、**透過RGBAスプライト**を描く。
 
-1つの Python バックエンドが **2つの顔**を持つ：人間向け**ステップ導線 WebUI** と、エージェント向け **FastMCP サーバ**（Claude / Codex / 任意の MCP クライアント）。両者は**同じ `backend/services.py`** を呼ぶので、どちらから来てもゲートを回避できない。重い生成は別マシンの ComfyUI が担い、バックエンドは決定的処理とゲート判定に徹する薄いオーケストレータ。
+1つの Python バックエンドが **2つの顔**を持つ：人間向けの **WebUI** と、エージェント向けの **FastMCP サーバ**（Claude / Codex / 任意の MCP クライアント）。両者は**同じ `backend/services.py`** と同じ記録を使う。推論と学習は GPU マシンで行い、バックエンドはローカル推論をしない。
 
 > *MCP = [Model Context Protocol](https://modelcontextprotocol.io)。Claude Code 等のエージェントにツールを差し込む公開標準。*
 
-**状態：** 実機（RTX 5090 + Mac）で E2E 稼働中 — 淡色キャラ matte / キャラバイブル / キャラLoRA はいずれも動作。MIT。**CUDA GPU で動く ComfyUI が必須**（[要件](#要件)）。
-
-## なぜ作ったか
-
-画像モデルで小さなゲームのキャラスプライトを作るのは独特の苦痛で、自作RPGの制作でその全部を踏んだ：
-
-- **クロマキーの黒漏れ** — 腕とリボンの隙間の「閉じた黒」が単純な flood-fill では残る。採用版1枚に **20万px超**の黒が残存したことも。
-- **ダメージ版のズレ** — `-damaged` 版が再ポーズされて数px ずれ、ゲーム内でベースと重ならず CSS 配置が崩れる。*「元画像を1ドットもずらすな」*。
-- **画風ドリフト** — レトロピクセルの必須語句を抜くと、艶のあるアニメ調に滑り落ちる。
-- **手作業の修正は効かない** — 布/肌/輪郭を手で描き足す成功率はゼロ。
-- **版の爆発** — 「どれが正解か」は主観なので、1枚が **v39** まで膨れ上がる。
-
-だから sprite-forge は単にモデルを呼ぶのではなく、**その傷の一つ一つをゲートに変えている**。出力は四隅透過の RGBA を強制、ダメージ版は base と bbox **≤1px** で機械照合、必須画風語句は自動注入、**手描きツールは持たない**（マスク/点で指す＝モデルが再生成）、採用ゲートを通らない限りゲームフォルダには届かない。壊れたアセットが黙ってゲームに入ることはなく、**ゲートで弾かれる**。
+**状態：** 作者は、Linux サーバー上の Docker でバックエンドを、Windows の RTX 5090 機で ComfyUI と学習を動かしている。MIT。
 
 ## ComfyUI を直接使うのではダメなの？
 
-ComfyUI はもう持っている＝ここでもそれがエンジン。sprite-forge は ComfyUI が持たない部分を足す：
+エンジンは ComfyUI。sprite-forge はその周りを足す：
 
-- **二つの顔・一つのロジック** — 導線付き WebUI **と** エージェント用 MCP サーバが、同じゲート付きバックエンドを共有。AIエージェントがパイプライン全体を回せる＝ノードグラフを手配線しない。
-- **単発画像でなくキャラのパイプライン** — 発想 → スプライト → *一貫した*バイブル → LoRA → 任意ポーズ、を一本の流れで。
-- **製造ゲート** — 四隅透過 RGBA、ダメージ版 ≤1px 一致、必須画風、監査付き採用。素の ComfyUI は壊れたスプライトも平気で返すが、これは返さない。
-- **再現可能・手描きなし** — マスク/点で指して再生成。手作業のピクセル救済はしない。
+- **二つの顔・一つのロジック** — 段階的に進める WebUI **と** エージェント用 MCP サーバ。ノードグラフを手配線しない。
+- **単発画像でなくキャラのパイプライン** — 参考画像 → LoRA → プレビュー → 設定画 → 新しい絵。
+- **戻れる記録** — 教材・説明・LoRA・採用パネル・ジョブ履歴を、キャラと画風ごとに残す。
+- **測るが、弾かない** — 四隅の透過度・画像寸法・bbox の差は数値で返し、合否はあなたが画像を見て決める。
 
 ## アーキテクチャ
 
 ```mermaid
 flowchart LR
-    H["🧑‍🎨 人間<br/>ステップ導線 WebUI"] -->|HTTP / SSE| B
-    A["🤖 エージェント<br/>Claude / Codex · MCP"] -->|/mcp · 自己文書化15ツール| B
-    subgraph control["制御マシン — Mac / Linux / Windows"]
-      B["sprite-forge backend<br/>FastAPI + FastMCP → 共有 services.py<br/><b>品質ゲートはここ</b>"]
+    H["🧑‍🎨 人間<br/>WebUI"] -->|HTTP / SSE| B
+    A["🤖 エージェント<br/>Claude / Codex · MCP"] -->|/mcp/| B
+    subgraph control["サーバー（バックエンド）"]
+      B["sprite-forge backend<br/>FastAPI + FastMCP → shared services.py"]
     end
-    subgraph gpu["GPU box — RTX級・~30GB VRAM"]
-      C["ComfyUI<br/>SDXL · Qwen-Image-Edit · ControlNet · LoRA"]
+    subgraph gpu["GPU マシン"]
+      C["ComfyUI<br/>Anima · LoRA · JoyAI · ToonOut · SAM 3.1 · Qwen3-VL"]
+      T["sd-scripts<br/>LoRA training"]
     end
-    B -->|HTTP + WebSocket, LAN| C
-    B -.->|adopt（ゲート付き・任意）| G["あなたのゲームの sprites/"]
+    B -->|HTTP| C
+    B -->|SSH / SCP| T
 ```
 
-バックエンドは ComfyUI と同一マシンでも別マシンでも動く（`SPRITEFORGE_COMFY_URL` で指すだけ）。**ローカル推論は持たない**＝設計どおり。
-
-## パイプライン
+## パイプライン — 各段階で画像を見て直す
 
 ```
-テキスト発想 → ① 素体スプライト → ② キャラバイブル → ③ キャラLoRA → ④ 任意ポーズ → 採用
+① 教材      create_character → add_samples / set_caption → samples.png を確認
+② LoRA      train_character_lora（指示した時だけ） → preview_character → 必要なら直して学習し直す
+③ 設定画    generate_character_bible → retry_panel（候補） → adopt_panel → generate_from_bible
+   画風      create_style → add_style_samples → train_style_lora（保存した画風。キャラに重ねるか、単独で描く）
 ```
 
-1. **素体スプライト** — SDXL(Illustrious) txt2img ＋ matte → 透過 RGBA。任意で **AIプロンプト生成**：あなた自身の `claude`/`codex` CLI を呼んでラフ発想をタグプロンプトに展開（追加API課金なし）。白/淡色キャラは matte が崩れないよう高コントラスト背景に自動切替。
-2. **キャラバイブル** — Qwen-Image-Edit の「マスターシート」1枚を一貫性アンカーに、ターンアラウンド＋表情＋アクション＋別衣装を生成。整列シート **＋ 自己完結HTML** で出力。
-3. **キャラLoRA** — バイブルのパネルから1クリックで LoRA 学習。バックエンドが GPU box 上の kohya sd-scripts を SSH で駆動。
-4. **任意ポーズ** — キャラLoRA 付き `generate_sprite` でそのキャラを新ポーズ/衣装で量産。`adopt` で採用版をゲームへ書き出し（不可逆・任意・ゲート付き）。
-
-加えて **ダメージ版エディタ**（Qwen-Image-Edit の pose-lock ＋ 衣装マスクで bbox 完全一致）と **SAM2** 点マスク。
+キャラは1フォルダ（`.cache/characters/<name>/`）、画風も同じ（`.cache/styles/<name>/`）。
+画風の語句はプロンプトに埋め込まない。画風は画像と LoRA で決まる。学習を始めない限り再学習しない。
+既定の設定画はターンアラウンド・体型・表情・アクション・衣装・ちび・小物のパネルで、構成は編集できる。
 
 ## 要件
 
 これは **リモートGPUオーケストレータ＝単体では何も生成しない**。必要なのは：
 
-- **CUDA GPU で動く ComfyUI**（HTTP+WS 到達可能）。**~30GB VRAM 目安**（RTX 5090 級）— 編集経路で ~20GB の DiT が常駐する。**小容量GPUでは現状そのままでは動かない**。
-- **モデル一式** ＋ 必須カスタムノード（Qwen-Image-Edit, Union ControlNet）— **[docs/models.md](docs/models.md)**。
-- backend 用に **Python 3.11+**。
+- HTTP で到達できる **CUDA GPU 上の ComfyUI**（開発環境は RTX 5090 32GB）。
+- **[docs/models.md](docs/models.md)** のモデルとカスタムノード：Anima、Anima-Control-Pose、JoyAI-Image-Edit-Plus、ToonOut（ComfyUI-RMBG）、SAM 3.1、コメント解釈用の Qwen3-VL-32B-Instruct。
+- LoRA 学習には、SSH で入れる `sd-scripts` 入りの **Windows** GPU 機（[INSTALL.md](INSTALL.md)）。
+- backend 用に **Python 3.13** と `uv`（または Docker）。
 
 ## クイックスタート
 
-> 完全なセットアップ（GPU box・モデル・任意機能・正直な制約）は **[INSTALL.md](INSTALL.md)**。
-
 ```bash
-git clone https://github.com/kitepon/sprite-forge-mcp.git
-cd sprite-forge-mcp
-python3.12 -m venv .venv && . .venv/bin/activate     # 3.11+
-pip install -r requirements.txt
-cp .env.example .env                                  # SPRITEFORGE_COMFY_URL を自分の ComfyUI に
-uvicorn backend.app:app --host 127.0.0.1 --port 8765
+git clone https://github.com/kitepon/sprite-forge-mcp.git && cd sprite-forge-mcp
+uv sync
+export SPRITEFORGE_COMFY_URL=http://<gpu-box>:8188
+export SPRITEFORGE_BOX_SSH=<ssh-host>      # LoRA 学習用
+uv run uvicorn backend.app:app --host 127.0.0.1 --port 8765
 ```
 
-- **WebUI** → <http://127.0.0.1:8765/>  ·  **疎通** → `curl localhost:8765/api/gpu`
-- **MCP endpoint** → `http://127.0.0.1:8765/mcp/`（URL/HTTP 型。`uvicorn` 起動中のみ有効）
+Docker なら `docker compose up -d --build`（`compose.yaml` の `ports` のアドレスを自分のホストに直す。公開ポートは 8766）。
 
-Claude Code には user scope を明示して登録する:
+- **WebUI** → `http://<host>:8765/`  ·  **疎通** → `curl <host>:8765/api/gpu`
+- **MCP endpoint** → `http://<host>:8765/mcp/`（streamable HTTP。エージェントの CLI に登録する）
 
-```bash
-claude mcp add --scope user --transport http sprite-forge http://127.0.0.1:8765/mcp/
-```
-
-クライアント側登録の汎用方針はこの README で二重定義せず、dotagents README ランブックを参照する。
+認証機能は無い。信頼できるネットワーク内で使う。
 
 ## MCP ツール（エージェントの顔）
 
-15ツールすべて WebUI と同じゲート付きサービスを共有。初期化時にパイプライン手順＋用語集を返す自己文書化済み。
+MCP と REST は同じ `Services` の関数を呼び、既定値はその定義だけが持つ。
 
 | 分類 | ツール |
 |---|---|
-| Discovery / 状態 | `gpu_status` · `list_sprites` · `list_loras` |
-| プロンプト | `craft_prompt`（あなたの `claude`/`codex` CLI を実行） |
-| 生成 / 編集 | `generate_sprite` · `generate_variant` · `make_transparent` · `pixelize` · `fit_to_base` |
-| キャラ | `generate_character_bible` · `bible_status` · `train_character_lora` |
-| 画風LoRA | `train_style_lora` · `train_status` |
-| 採用 | `adopt`（ゲート付きでゲームへ書き出し） |
+| 状態・ジョブ | `gpu_status` · `list_loras` · `list_jobs` · `job_status` · `train_status` · `bible_status` |
+| 画像・スプライト | `generate_base` · `generate_sprite` · `refine_image` · `make_mask` · `generate_variant` · `make_transparent` · `pixelize` |
+| キャラクター | `create_character` · `add_samples` · `remove_sample` · `set_caption` · `character_info` · `list_characters` · `delete_character` · `set_character_style` · `set_character_strength` |
+| 学習・プレビュー | `prepare_training` · `start_learning` · `confirm_learning` · `confirm_training_observations` · `train_character_lora` · `preview_character` · `preview_character_pair` · `start_preview_pair` · `preview_reviews` · `save_preview_review` · `correct_preview_interpretation` · `relearn_preview` · `grow_lora_from_preview` · `adopt_preview_lora` |
+| コメント解釈 | `save_comment` · `interpret_comment` · `interpret_saved_comment` · `confirm_comment_intent` · `list_comment_intents` |
+| 設定画 | `generate_character_bible` · `list_bible_panels` · `retry_panel` · `retry_all_panels` · `adopt_panel` · `redraw_panel` · `grow_lora_from_panels` · `generate_from_bible` · `get_sheet_layout` · `save_sheet_layout` · `confirm_sheet_layout` · `discard_sheet_layout` |
+| 画風 | `create_style` · `add_style_samples` · `remove_style_sample` · `set_style_caption` · `style_info` · `list_styles` · `delete_style` · `train_style_lora` · `generate_image` |
 
-## 設計原則（瘢痕ルール）
+## 設計原則
 
-- **RGBA・四隅透過・黒背景禁止。** 透過は「願い」ではなくゲート。
-- **ダメージ版は base と canvas/bbox ≤1px 一致**（denoise ロック・衣装マスクで 0px 保証）。
-- **必須画風語句は自動注入**＝無言のドリフトを許さない。
-- **手描きしない。** 指す（マスク/点/線）＝モデルが再生成。修正は再生成であって手作業の救済ではない。
-- **静かなフォールバック禁止。** 失敗は段階と理由を明示。勝手に「直さない」。
-- **採用は明示・不可逆。** 依頼があるときだけゲームプロジェクトへ書き出す。
+- **測るが、弾かない。**
+- **画風はプロンプトでなく画像が持つ。**
+- **GPU は待つ。時間切れにしない。**
+- **手描きしない。** 言葉・マスク・点で指し、モデルに描かせる。
+- **黙って代替しない。** 失敗は段階と理由を出す。
 
 ## ドキュメント
 
-- **[INSTALL.md](INSTALL.md)** — セットアップ・任意機能・正直な制約
-- **[docs/00_overview.md](docs/00_overview.md)** — 正典ドキュメントの全体地図
+- **[INSTALL.md](INSTALL.md)** — セットアップ
 - **[docs/models.md](docs/models.md)** — モデルの入手先・配置・必須ノード
 - **[AGENTS.md](AGENTS.md)** — 作業規範と現在の設計方針の正本
-- **[docs/](docs/)** — 設計ドキュメント（背景・調査・アーキ・出力契約 …）
+- **[docs/](docs/)** — 設計と経緯の文書（古いものは以前の版の記述）
 
 ## ライセンス
 
-[MIT](LICENSE)。モデル重みは**含まない**＝各自でDL（[docs/models.md](docs/models.md)）。各モデルは独自ライセンス。
+[MIT](LICENSE)。モデル重みは**含まない**＝各自で取得（[docs/models.md](docs/models.md)）。ライセンスはモデルごと（Anima と Anima-Control-Pose は非商用モデルライセンス）。

@@ -32,7 +32,7 @@
   </g>
 
   <!-- pipeline line -->
-  <text x="82" y="346" fill="#7e8794" font-size="21" font-weight="600">prompt → sprite → character bible → LoRA → any pose → adopt</text>
+  <text x="82" y="346" fill="#7e8794" font-size="21" font-weight="600">reference pictures → LoRA → character sheet → sprites</text>
 
   <!-- tags -->
   <g font-size="18" font-weight="600" fill="#9aa3b2">
